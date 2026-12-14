@@ -313,6 +313,32 @@ io.on('connection', socket => {
 
   socket.on('stop-share', () => stopSharing(socket));
 
+  // Paylaşımı durdurmadan yeni kod: eski kod hemen geçersiz, eski kodla bağlananlar çıkarılır
+  socket.on('new-code', (_ = {}, ack) => {
+    const s = sharers.get(socket.id);
+    if (!s) return typeof ack === 'function' && ack({ ok: false });
+    if (codes.get(s.code) === socket.id) codes.delete(s.code);
+    for (const id of [...s.pending]) toAgent(s, { t: 'close-ask', id });
+    if (s.controllers.size) toAgent(s, { t: 'info', s: 'Kod yenilendi, eski kontroller kapandı.' });
+    for (const v of [...s.viewers]) {
+      io.to(v).emit('share-ended', { sharerId: socket.id, codeChanged: true });
+      io.to(socket.id).emit('viewer-left', { viewerId: v });
+      const vs = io.sockets.sockets.get(v);
+      if (vs) vs.data.watching = null;
+    }
+    s.viewers.clear();
+    s.relay.clear();
+    s.controllers.clear();
+    s.pending.clear();
+    sendRelayCount(s);
+    s.code = newCode();
+    codes.set(s.code, socket.id);
+    toAgent(s, { t: 'info', s: `Yeni kod: ${s.code}` });
+    if (typeof ack === 'function') ack({ ok: true, code: s.code });
+    sendViewers(s);
+    sendControlInfo(s);
+  });
+
   // Kodla izlemeye katıl
   socket.on('join', ({ code, name } = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};

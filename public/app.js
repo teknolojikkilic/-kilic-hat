@@ -172,6 +172,30 @@
   }
   $('copyCode').onclick = () => myCode && copyText(myCode, $('copyCode'), 'Kodu kopyala');
   $('copyLink').onclick = () => myCode && copyText(shareLink(), $('copyLink'), 'Linki kopyala');
+  $('newCode').onclick = () => {
+    if (!myStream) return;
+    if (!confirmNew()) return;
+    const btn = $('newCode');
+    btn.disabled = true;
+    socket.emit('new-code', {}, res => {
+      btn.disabled = false;
+      if (!res || !res.ok) return;
+      myCode = res.code;
+      $('myCode').textContent = fmt(myCode);
+      btn.textContent = 'Yeni kod hazır ✓';
+      setTimeout(() => { btn.textContent = '↻ Yeni kod oluştur'; }, 2500);
+    });
+  };
+  // İzleyen varsa önce sor: yeni kod onların bağlantısını keser
+  let confirmArmed = 0;
+  function confirmNew() {
+    const watching = /^\d/.test($('viewerCount').textContent);
+    if (!watching || Date.now() - confirmArmed < 4000) { confirmArmed = 0; return true; }
+    confirmArmed = Date.now();
+    $('newCode').textContent = 'İzleyenler çıkarılacak — onaylamak için tekrar bas';
+    setTimeout(() => { if (confirmArmed) { confirmArmed = 0; $('newCode').textContent = '↻ Yeni kod oluştur'; } }, 4000);
+    return false;
+  }
 
   socket.on('viewers', ({ n, names }) => {
     $('viewerCount').textContent = n ? `${n} kişi izliyor: ${names.join(', ')}` : 'Henüz kimse izlemiyor';
@@ -442,8 +466,13 @@
 
   $('closeBtn').onclick = () => stopWatching(true);
 
-  socket.on('share-ended', ({ sharerId, reconnecting }) => {
+  socket.on('share-ended', ({ sharerId, reconnecting, codeChanged }) => {
     if (sharerId !== watchingId) return;
+    if (codeChanged) {
+      stopWatching(false);
+      toastOut('Paylaşan kişi kodu değiştirdi. İzlemek için yeni kodu gir.');
+      return;
+    }
     if (reconnecting && watchCode) {
       // Paylaşanın bağlantısı koptu: aynı kodla geri gelince otomatik devam
       const code = watchCode;
