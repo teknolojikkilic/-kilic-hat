@@ -635,6 +635,15 @@
       if (kbWanted) setKeyboard(false);
     }
     if (msg) toast(msg, ctrlState === 'off' ? 5000 : 2500);
+    // Kontrol açılınca uzak ekranın tamamı görünsün (alt kısmı sayfanın dışında kalmasın)
+    if (ctrlState === 'on') {
+      setTimeout(() => {
+        const v = $('viewer');
+        if (v.classList.contains('pseudo-fs') || document.fullscreenElement) return;
+        const r = v.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > innerHeight) v.scrollIntoView({ block: r.height > innerHeight ? 'start' : 'nearest' });
+      }, 60);
+    }
     setTimeout(layout, 30);
   }
 

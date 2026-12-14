@@ -12,6 +12,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import socket
 import ssl
 import struct
@@ -456,7 +457,14 @@ class WebSocket:
             if fin:
                 return b''.join(parts).decode('utf-8', 'replace')
 
-    def close(self):
+    def close(self, graceful=False):
+        # graceful: sunucuya "kapanıyorum" de, panel hemen "çalışmıyor" göstersin
+        if graceful:
+            try:
+                self.sock.settimeout(2)
+                self._send_frame(0x8, struct.pack('>H', 1000))
+            except (OSError, ssl.SSLError):
+                pass
         try:
             self.sock.close()
         except OSError:
@@ -568,6 +576,16 @@ def main():
         log('/dev/uinput bulunamadı. "sudo modprobe uinput" çalıştırıp tekrar dene.')
         sys.exit(1)
 
+    # Terminal penceresi kapatılınca (SIGHUP) ya da kill ile (SIGTERM) de düzgün kapan
+    def _stop(signum, frame):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        try:
+            signal.signal(sig, _stop)
+        except (ValueError, OSError):
+            pass
+
+    ws = None
     try:
         while True:
             ws = None
@@ -589,12 +607,14 @@ def main():
                 log('Bağlantı kapandı.')
             except (OSError, ssl.SSLError) as e:
                 log('Bağlantı koptu: %s' % e)
-            finally:
-                if ws:
-                    ws.close()
+            # Ctrl+C buraya gelmez, aşağıda bağlantı düzgünce kapatılır
+            if ws:
+                ws.close()
             log('3 saniye sonra yeniden bağlanılıyor...')
             time.sleep(3)
     except KeyboardInterrupt:
+        if ws:
+            ws.close(graceful=True)
         print()
         log('Kapatıldı, kontrol bitti.')
     finally:

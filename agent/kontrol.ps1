@@ -31,6 +31,11 @@ public static class KilicAgent
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("user32.dll")] static extern short VkKeyScanW(char ch);
 
+    // Pencere kapatılınca / Ctrl+C'de sunucuya "kapanıyorum" demek için
+    delegate bool ConsoleCtrlHandler(int ctrlType);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(ConsoleCtrlHandler handler, bool add);
+    static ConsoleCtrlHandler ctrlHandler; // çöp toplayıcı silmesin diye alanda tutuluyor
+
     [StructLayout(LayoutKind.Sequential)]
     struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
     [StructLayout(LayoutKind.Sequential)]
@@ -51,6 +56,13 @@ public static class KilicAgent
     {
         MakeDpiAware();
         PickScreen();
+        ctrlHandler = delegate (int ctrlType)
+        {
+            // 0: Ctrl+C, 1: Ctrl+Break, 2: pencere kapatıldı, 5: oturum kapandı, 6: bilgisayar kapanıyor
+            CloseGracefully();
+            return false; // Windows programı normal şekilde kapatsın
+        };
+        try { SetConsoleCtrlHandler(ctrlHandler, true); } catch { }
         while (true)
         {
             try { Session(url, token); }
@@ -70,6 +82,20 @@ public static class KilicAgent
         try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch { }
         try { if (SetProcessDpiAwareness(2) == 0) return; } catch { }
         try { SetProcessDPIAware(); } catch { }
+    }
+
+    static void CloseGracefully()
+    {
+        ClientWebSocket s = ws;
+        if (s == null || s.State != WebSocketState.Open) return;
+        try
+        {
+            lock (SendLock)
+            {
+                s.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "kapandi", CancellationToken.None).Wait(1500);
+            }
+        }
+        catch { }
     }
 
     static void Log(string s)

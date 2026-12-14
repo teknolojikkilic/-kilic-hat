@@ -503,7 +503,7 @@ setInterval(() => {
     ws.isAlive = false;
     try { ws.ping(); } catch {}
   }
-}, 25000);
+}, 10000); // kopan programı en geç ~20 sn içinde fark et
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Ekran paylaşma ${PORT} portunda çalışıyor`));
